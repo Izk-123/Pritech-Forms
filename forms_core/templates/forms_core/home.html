@@ -1,0 +1,27 @@
+{% extends "forms_core/base.html" %}
+{% block content %}
+<section class="bg-navy text-white">
+  <div class="mx-auto max-w-xl px-4 pt-6 pb-12">
+    <h1 class="font-display text-3xl font-bold leading-tight">Pick a form and start answering</h1>
+    <p class="mt-3 text-white/75">Each one takes a few minutes. Your answers are saved when you press Send.</p>
+  </div>
+</section>
+<main class="mx-auto w-full max-w-xl px-4 -mt-6 pb-12 flex-1">
+  <ul class="space-y-3">
+    {% for f in forms %}
+    <li>
+      <a href="{{ f.get_absolute_url }}" class="block rounded-2xl bg-white p-5 shadow-lg shadow-navy/10 ring-1 ring-navy/10 hover:ring-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+        <h2 class="font-display text-lg font-semibold">{{ f.title }}</h2>
+        {% if f.description %}<p class="mt-1 text-sm text-navy/70 line-clamp-2">{{ f.description }}</p>{% endif %}
+        <span class="mt-3 inline-block rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-white">Open form</span>
+      </a>
+    </li>
+    {% empty %}
+    <li class="rounded-2xl bg-brand-tint p-6 text-navy">
+      <p class="font-medium">No forms are open right now.</p>
+      <p class="mt-1 text-sm text-navy/70">Create one in the <a class="text-brand underline" href="/admin/">admin</a> and tick Published.</p>
+    </li>
+    {% endfor %}
+  </ul>
+</main>
+{% endblock %}

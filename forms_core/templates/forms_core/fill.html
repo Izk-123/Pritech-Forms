@@ -1,0 +1,173 @@
+{% extends "forms_core/base.html" %}
+{% block title %}{{ form_obj.title }}{% endblock %}
+{% block content %}
+<section class="bg-navy text-white">
+  <div class="mx-auto max-w-xl px-4 pt-4 pb-10">
+    <h1 class="font-display text-3xl font-bold leading-tight">{{ form_obj.title }}</h1>
+    {% if form_obj.description %}<p class="mt-3 text-white/75 whitespace-pre-line">{{ form_obj.description }}</p>{% endif %}
+  </div>
+</section>
+<div id="root" class="flex-1"></div>
+<noscript><p class="p-6 text-center">This form needs JavaScript to run.</p></noscript>
+{{ questions|json_script:"questions-data" }}
+<div id="config" data-csrf="{{ csrf_token }}" data-action="{% url 'fill' form_obj.slug %}" hidden></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+<script type="text/babel">
+{% verbatim %}
+const { useState } = React;
+const QUESTIONS = JSON.parse(document.getElementById("questions-data").textContent);
+const CFG = document.getElementById("config").dataset;
+
+const base = "w-full rounded-xl border border-navy/20 bg-white px-4 py-3 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30";
+
+function Choice({ q, value, onChange }) {
+  const multi = q.type === "checkbox";
+  const picked = multi ? (value || []) : value;
+  const toggle = (c) => multi
+    ? onChange(picked.includes(c) ? picked.filter((x) => x !== c) : [...picked, c])
+    : onChange(c);
+  return (
+    <div className="space-y-2">
+      {q.choices.map((c) => {
+        const on = multi ? picked.includes(c) : picked === c;
+        return (
+          <label key={c} className={"flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 " +
+            (on ? "border-brand bg-brand-tint" : "border-navy/20 bg-white")}>
+            <input type={multi ? "checkbox" : "radio"} name={q.name} checked={!!on}
+              onChange={() => toggle(c)} className="h-5 w-5 accent-brand" />
+            <span>{c}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function Input({ q, value, onChange }) {
+  const v = value ?? "";
+  switch (q.type) {
+    case "paragraph":
+      return <textarea rows="4" className={base} value={v} onChange={(e) => onChange(e.target.value)} />;
+    case "choice": case "checkbox":
+      return <Choice q={q} value={value} onChange={onChange} />;
+    case "dropdown":
+      return (
+        <select className={base} value={v} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Choose one</option>
+          {q.choices.map((c) => <option key={c}>{c}</option>)}
+        </select>
+      );
+    case "rating":
+      return (
+        <div className="flex gap-2" role="radiogroup" aria-label={q.label}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button type="button" key={n} role="radio" aria-checked={value === n}
+              onClick={() => onChange(n)}
+              className={"h-12 flex-1 rounded-xl border text-lg font-display font-semibold " +
+                (value === n ? "border-brand bg-brand text-white" : "border-navy/20 bg-white")}>
+              {n}
+            </button>
+          ))}
+        </div>
+      );
+    case "date":
+      return <input type="date" className={base} value={v} onChange={(e) => onChange(e.target.value)} />;
+    default:
+      return <input type="text" className={base} value={v} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+const isFilled = (v) => Array.isArray(v) ? v.length > 0 : v !== undefined && v !== "" && v !== null;
+
+function App() {
+  const [values, setValues] = useState({});
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  const set = (name, v) => {
+    setValues((s) => ({ ...s, [name]: v }));
+    setErrors((e) => ({ ...e, [name]: undefined }));
+  };
+  const answered = QUESTIONS.filter((q) => isFilled(values[q.name])).length;
+  const pct = QUESTIONS.length ? Math.round((answered * 100) / QUESTIONS.length) : 0;
+
+  async function submit(e) {
+    e.preventDefault();
+    const missing = {};
+    QUESTIONS.forEach((q) => {
+      if (q.required && !isFilled(values[q.name])) missing[q.name] = "Answer this question to continue.";
+    });
+    if (Object.keys(missing).length) {
+      setErrors(missing);
+      document.getElementById(Object.keys(missing)[0])?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch(CFG.action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": CFG.csrf },
+        body: JSON.stringify(values),
+      });
+      const data = await res.json();
+      if (data.ok) { window.location.href = data.redirect; return; }
+      const mapped = {};
+      Object.entries(data.errors || {}).forEach(([k, v]) => { mapped[k] = v[0]; });
+      setErrors(mapped);
+    } catch (err) {
+      setErrors({ __all__: "Could not send. Check your connection and try again." });
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <div className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-navy/10">
+        <div className="mx-auto max-w-xl px-4 py-2 flex items-center gap-3 text-sm">
+          <div className="h-2 flex-1 rounded-full bg-brand-tint" role="progressbar"
+               aria-valuenow={pct} aria-valuemin="0" aria-valuemax="100">
+            <div className="h-2 rounded-full bg-brand transition-all motion-reduce:transition-none"
+                 style={{ width: pct + "%" }} />
+          </div>
+          <span className="tabular-nums text-navy/70">{answered}/{QUESTIONS.length}</span>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-xl px-4 pt-6 pb-28 sm:pb-12 space-y-6">
+        {QUESTIONS.length === 0 && <p className="rounded-2xl bg-brand-tint p-5">This form has no questions yet.</p>}
+        {QUESTIONS.map((q) => (
+          <fieldset key={q.name} id={q.name} className="space-y-2">
+            <legend className="font-medium">
+              {q.label}{q.required && <span className="text-brand" aria-label="required"> *</span>}
+            </legend>
+            {q.help && <p className="text-sm text-navy/60">{q.help}</p>}
+            <Input q={q} value={values[q.name]} onChange={(v) => set(q.name, v)} />
+            {errors[q.name] && <p role="alert" className="text-sm text-red-600">{errors[q.name]}</p>}
+          </fieldset>
+        ))}
+        {errors.__all__ && <p role="alert" className="text-sm text-red-600">{errors.__all__}</p>}
+      </div>
+
+      {QUESTIONS.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 border-t border-navy/10 bg-white/95 p-3 backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0">
+          <div className="mx-auto max-w-xl sm:px-4 sm:pb-16">
+            <button type="submit" disabled={busy}
+              className="w-full rounded-full bg-brand px-6 py-3.5 font-medium text-white hover:bg-brand-dark disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              {busy ? "Sending…" : "Send answers"}
+            </button>
+          </div>
+        </div>
+      )}
+    </form>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+{% endverbatim %}
+</script>
+{% endblock %}

@@ -1,0 +1,124 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172554">
+  <title>{% block title %}Formly{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237C3AED'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: {
+        colors: {
+          navy: { DEFAULT: "#172554", 800: "#1e2f6b", 700: "#2a3f84" },
+          brand: { DEFAULT: "#7C3AED", dark: "#6428c9", tint: "#F3EEFF" },
+        },
+        fontFamily: {
+          display: ["Sora", "ui-sans-serif", "system-ui", "sans-serif"],
+          sans: ["DM Sans", "ui-sans-serif", "system-ui", "sans-serif"],
+        },
+      } },
+    };
+  </script>
+
+  <style type="text/tailwindcss">
+    @layer base {
+      html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+      ::selection { background: #7C3AED; color: #fff; }
+
+      /* One visible focus style everywhere; white on the dark header. */
+      :focus-visible { outline: 2px solid #7C3AED; outline-offset: 3px; border-radius: 6px; }
+      header :focus-visible { outline-color: #fff; }
+
+      /* Plain links inside page content (no class) get the house link style. */
+      main a:not([class]) {
+        @apply font-medium text-brand underline decoration-brand/30 decoration-2 underline-offset-4
+               transition-colors hover:text-brand-dark hover:decoration-brand;
+      }
+    }
+
+    @layer components {
+      /* Header navigation: soft pills, filled when it is the current page. */
+      .nav-link {
+        @apply inline-flex cursor-pointer items-center rounded-full px-3 py-1.5 text-sm font-medium
+               text-white/80 transition-colors hover:bg-white/10 hover:text-white;
+      }
+      .nav-link[aria-current="page"] { @apply bg-white/15 text-white; }
+
+      /* Footer links: quiet until hovered. */
+      .foot-link {
+        @apply text-sm text-navy/70 underline decoration-transparent decoration-2 underline-offset-4
+               transition-colors hover:text-brand hover:decoration-brand;
+      }
+
+      /* Reusable links and buttons for any template. */
+      .link {
+        @apply font-medium text-brand underline decoration-brand/30 decoration-2 underline-offset-4
+               transition-colors hover:text-brand-dark hover:decoration-brand;
+      }
+      .btn {
+        @apply inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-medium
+               transition-colors disabled:opacity-60;
+      }
+      .btn-primary { @apply bg-brand text-white hover:bg-brand-dark; }
+      .btn-dark { @apply bg-navy text-white hover:bg-navy-800; }
+      .btn-outline { @apply border border-navy/20 text-navy hover:border-brand hover:text-brand; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-white text-navy font-sans antialiased min-h-screen flex flex-col">
+  {% with current=request.resolver_match.url_name %}
+  <header class="bg-navy text-white border-b border-white/10">
+    <div class="mx-auto {% block header_width %}max-w-xl{% endblock %} px-4 py-2.5 flex items-center justify-between gap-3">
+      <a href="{% url 'home' %}" class="group inline-flex items-center gap-2 rounded-lg font-display text-lg font-bold">
+        <span class="grid h-8 w-8 place-items-center rounded-lg bg-brand transition-transform group-hover:-rotate-6" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </span>
+        Formly
+      </a>
+
+      <nav class="flex items-center gap-1" aria-label="Main">
+        {% if user.is_authenticated and user.is_staff %}
+          <a class="nav-link" href="{% url 'dashboard' %}" {% if current == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+        {% endif %}
+        {% block nav %}{% endblock %}
+        {% if user.is_authenticated and user.is_staff %}
+          <form method="post" action="{% url 'admin:logout' %}" class="contents">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'home' %}">
+            <button type="submit" class="nav-link">Sign out</button>
+          </form>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+
+  {% block footer %}
+  <footer class="mt-auto border-t border-navy/10 bg-brand-tint/60">
+    <div class="mx-auto {% block footer_width %}max-w-xl{% endblock %} px-4 py-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <p class="text-sm text-navy/70"><span class="font-display font-semibold text-navy">Formly</span> &nbsp;Simple forms, clear results.</p>
+      <nav class="flex items-center gap-5" aria-label="Footer">
+        <a class="foot-link" href="{% url 'home' %}">All forms</a>
+        {% if not user.is_authenticated or not user.is_staff %}
+          <a class="foot-link" href="{% url 'admin:login' %}?next={% url 'dashboard' %}">Staff sign in</a>
+        {% endif %}
+      </nav>
+    </div>
+  </footer>
+  {% endblock %}
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>
