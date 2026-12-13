@@ -1,18 +1,18 @@
 #!/bin/bash
 # ============================================================================
-# Deploy Formly (Pritech-Forms) -> forms.pritechhost.com
+# Deploy Formly (Pritech-Forms) -> forms.pritechmw.com
 # ============================================================================
 set -e
 
 # ---- config ---------------------------------------------------------------
 REPO_URL="https://github.com/Izk-123/Pritech-Forms.git"
 PROJECT_DIR="/home/project/Pritech-Forms"
-DOMAIN="forms.pritechhost.com"
+DOMAIN="forms.pritechmw.com"
 SERVER_IP="204.168.251.91"
 SERVICE="gunicorn-forms"
 DB_NAME="forms_db"
 DB_USER="forms_user"
-LE_EMAIL="admin@pritechhost.com"
+LE_EMAIL="admin@pritechmw.com"                    # certbot registration email
 # ---------------------------------------------------------------------------
 
 echo "=== 1. System libraries for Pillow / reportlab ==="
@@ -71,6 +71,9 @@ EOF
     chmod 600 "$PROJECT_DIR/.env"
 else
     echo ".env already exists. Skipping generation to preserve secrets."
+    # Ensure the existing .env is updated with the new domain if it changed
+    sed -i "s|DJANGO_ALLOWED_HOSTS=.*|DJANGO_ALLOWED_HOSTS=$DOMAIN,$SERVER_IP|g" "$PROJECT_DIR/.env"
+    sed -i "s|DJANGO_CSRF_TRUSTED_ORIGINS=.*|DJANGO_CSRF_TRUSTED_ORIGINS=https://$DOMAIN|g" "$PROJECT_DIR/.env"
 fi
 
 echo "=== 6. Migrate / collectstatic ==="
@@ -114,6 +117,10 @@ sudo systemctl enable ${SERVICE}
 sudo systemctl restart ${SERVICE}
 
 echo "=== 8. Nginx vhost (HTTP only) ==="
+# Remove old nginx config if domain changed
+sudo rm -f /etc/nginx/sites-enabled/forms.pritechhost.com
+sudo rm -f /etc/nginx/sites-available/forms.pritechhost.com
+
 sudo tee /etc/nginx/sites-available/${DOMAIN} > /dev/null <<EOF
 server {
     listen 80;
