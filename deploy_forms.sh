@@ -1,26 +1,26 @@
 #!/bin/bash
 # ============================================================================
-# Deploy Formly (forms_core / config project) -> forms.pritechhost.com
+# Deploy Formly (Pritech-Forms) -> forms.pritechhost.com
 # ============================================================================
 set -e
 
-# ---- edit these if needed -------------------------------------------------
-REPO_URL="git@github.com:Izk-123/forms-core.git"   # <-- REPLACE with your repo URL
-PROJECT_DIR="/home/project/forms"
+# ---- config ---------------------------------------------------------------
+REPO_URL="https://github.com/Izk-123/Pritech-Forms.git"
+PROJECT_DIR="/home/project/Pritech-Forms"
 DOMAIN="forms.pritechhost.com"
 SERVER_IP="204.168.251.91"
 SERVICE="gunicorn-forms"
 DB_NAME="forms_db"
 DB_USER="forms_user"
-LE_EMAIL="admin@pritechhost.com"                    # certbot registration email
+LE_EMAIL="admin@pritechhost.com"
 # ---------------------------------------------------------------------------
 
-echo "=== 1. Extra system packages (Pillow / reportlab need these) ==="
+echo "=== 1. System libraries for Pillow / reportlab ==="
 sudo apt update
 sudo apt install -y libjpeg-dev zlib1g-dev libfreetype6-dev \
     liblcms2-dev libwebp-dev libopenjp2-7-dev libtiff5-dev
 
-echo "=== 2. Clone / update code ==="
+echo "=== 2. Clone (HTTPS — no SSH key needed) ==="
 if [ ! -d "$PROJECT_DIR" ]; then
     git clone "$REPO_URL" "$PROJECT_DIR"
 else
@@ -28,21 +28,20 @@ else
 fi
 cd "$PROJECT_DIR"
 
-echo "=== 3. Virtualenv + requirements ==="
+echo "=== 3. Virtualenv ==="
 python3 -m venv venv
 source venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
-echo "=== 4. Create PostgreSQL database & user ==="
+echo "=== 4. PostgreSQL database + user ==="
 DB_PASS=$(openssl rand -hex 24)
-sudo -u postgres psql -c "CREATE DATABASE $DB_NAME;"          || true
-sudo -u postgres psql -c "CREATE USER $DB_USER WITH PASSWORD '$DB_PASS';" || true
+sudo -u postgres psql -c "CREATE DATABASE $DB_NAME;"                       || true
+sudo -u postgres psql -c "CREATE USER $DB_USER WITH PASSWORD '$DB_PASS';"  || true
 sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE $DB_NAME TO $DB_USER;"
-# PG15+ needs explicit schema grant
 sudo -u postgres psql -d "$DB_NAME" -c "GRANT ALL ON SCHEMA public TO $DB_USER;"
 
-echo "=== 5. Write .env (systemd will load this) ==="
+echo "=== 5. Write .env ==="
 SECRET_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(50))")
 cat > "$PROJECT_DIR/.env" <<EOF
 DJANGO_DEBUG=False
@@ -57,17 +56,16 @@ EOF
 chmod 600 "$PROJECT_DIR/.env"
 
 echo "=== 6. Migrate / collectstatic / superuser ==="
-# IMPORTANT: load .env into the current shell, otherwise manage.py falls
-# back to SQLite + DEBUG=True (your settings.py reads os.environ directly)
+# settings.py reads os.environ directly — must export .env into the shell
 set -a
 source "$PROJECT_DIR/.env"
 set +a
 
 python manage.py migrate
 python manage.py collectstatic --noinput
-python manage.py createsuperuser   # interactive — creates the admin login
+python manage.py createsuperuser     # interactive
 
-echo "=== 7. Create systemd unit ==="
+echo "=== 7. systemd service ==="
 sudo tee /etc/systemd/system/${SERVICE}.service > /dev/null <<EOF
 [Unit]
 Description=Gunicorn for Formly (${DOMAIN})
@@ -89,12 +87,11 @@ sudo systemctl daemon-reload
 sudo systemctl enable ${SERVICE}
 sudo systemctl restart ${SERVICE}
 
-echo "=== 8. Nginx vhost (HTTP only, certbot adds TLS next) ==="
+echo "=== 8. Nginx vhost (HTTP; certbot adds TLS) ==="
 sudo tee /etc/nginx/sites-available/${DOMAIN} > /dev/null <<EOF
 server {
     listen 80;
     server_name ${DOMAIN};
-
     client_max_body_size 25M;
 
     location / {
@@ -108,16 +105,16 @@ sudo ln -sf /etc/nginx/sites-available/${DOMAIN} /etc/nginx/sites-enabled/${DOMA
 sudo nginx -t
 sudo systemctl reload nginx
 
-echo "=== 9. Certbot (Let's Encrypt TLS + HTTP->HTTPS redirect) ==="
+echo "=== 9. Certbot TLS ==="
 sudo certbot --nginx -d ${DOMAIN} \
     --non-interactive --agree-tos -m "$LE_EMAIL" --redirect
 
-echo "=== 10. Final status checks ==="
+echo "=== 10. Status ==="
 sudo systemctl status ${SERVICE} --no-pager || true
 sudo systemctl reload nginx
 
 echo
 echo "==============================================================="
-echo " DONE → https://${DOMAIN}"
-echo " Admin → https://${DOMAIN}/admin/"
+echo " DONE   → https://${DOMAIN}"
+echo " Admin  → https://${DOMAIN}/admin/"
 echo "==============================================================="
